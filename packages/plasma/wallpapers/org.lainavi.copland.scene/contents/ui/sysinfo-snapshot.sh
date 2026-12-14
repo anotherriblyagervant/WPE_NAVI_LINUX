@@ -247,7 +247,8 @@ payload = {
     "swapTotalG": swap_t,
     "load1": round(load1(), 2),
     "cpuPct": cpu_pct(),
-    "procs": top_procs(5, now),
+    # 4 sysinfo rows (MEM/SWAP/LOAD/CPU) + 17 procs ≈ 21 LOG lines (fills the panel).
+    "procs": top_procs(17, now),
     "ts": int(now),
 }
 print(json.dumps(payload, separators=(",", ":"), ensure_ascii=False))
