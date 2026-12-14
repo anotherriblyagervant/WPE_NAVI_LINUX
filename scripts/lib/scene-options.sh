@@ -8,6 +8,8 @@
 # Resolved window choices (0|1). Defaults: both off.
 COPLAND_OPT_ENTERPRISE="${COPLAND_OPT_ENTERPRISE:-0}"
 COPLAND_OPT_NUMBERS="${COPLAND_OPT_NUMBERS:-0}"
+# Pause LOG sysinfo under fullscreen / Frozen WebEngine. Default: on.
+COPLAND_OPT_LOG_PAUSE_FS="${COPLAND_OPT_LOG_PAUSE_FS:-1}"
 
 # World clocks — Pixels SoT defaults (Tokyo / NYC). Same zone twice is allowed.
 COPLAND_OPT_WORLD1_LABEL="${COPLAND_OPT_WORLD1_LABEL:-TOKYO}"
@@ -18,6 +20,7 @@ COPLAND_OPT_WORLD2_TZ="${COPLAND_OPT_WORLD2_TZ:-America/New_York}"
 # Flag overrides: empty = unset.
 COPLAND_FLAG_ENTERPRISE="${COPLAND_FLAG_ENTERPRISE:-}"
 COPLAND_FLAG_NUMBERS="${COPLAND_FLAG_NUMBERS:-}"
+COPLAND_FLAG_LOG_PAUSE_FS="${COPLAND_FLAG_LOG_PAUSE_FS:-}"
 COPLAND_FLAG_WORLD1="${COPLAND_FLAG_WORLD1:-}"
 COPLAND_FLAG_WORLD2="${COPLAND_FLAG_WORLD2:-}"
 COPLAND_FLAG_WORLD1_LABEL="${COPLAND_FLAG_WORLD1_LABEL:-}"
@@ -190,6 +193,9 @@ _scene_opt_apply_kv() {
   case "$key" in
     enterprise) COPLAND_OPT_ENTERPRISE="$(_scene_opt_parse_bool_val "$val")" ;;
     numbers) COPLAND_OPT_NUMBERS="$(_scene_opt_parse_bool_val "$val")" ;;
+    log_pause_fullscreen|logPauseOnFullscreen)
+      COPLAND_OPT_LOG_PAUSE_FS="$(_scene_opt_parse_bool_val "$val")"
+      ;;
     world1_label) COPLAND_OPT_WORLD1_LABEL="$val" ;;
     world1_tz) COPLAND_OPT_WORLD1_TZ="$val" ;;
     world2_label) COPLAND_OPT_WORLD2_LABEL="$val" ;;
@@ -236,6 +242,7 @@ _scene_opt_load_manifest_options() {
 _scene_opt_reset_defaults() {
   COPLAND_OPT_ENTERPRISE=0
   COPLAND_OPT_NUMBERS=0
+  COPLAND_OPT_LOG_PAUSE_FS=1
   COPLAND_OPT_WORLD1_LABEL=TOKYO
   COPLAND_OPT_WORLD1_TZ=Asia/Tokyo
   COPLAND_OPT_WORLD2_LABEL=NYC
@@ -258,7 +265,8 @@ load_scene_options() {
 }
 
 window_options_flags_set() {
-  [[ -n "${COPLAND_FLAG_ENTERPRISE}" || -n "${COPLAND_FLAG_NUMBERS}" ]]
+  [[ -n "${COPLAND_FLAG_ENTERPRISE}" || -n "${COPLAND_FLAG_NUMBERS}" || \
+     -n "${COPLAND_FLAG_LOG_PAUSE_FS}" ]]
 }
 
 world_clock_flags_set() {
@@ -272,6 +280,9 @@ apply_window_option_flags() {
   fi
   if [[ -n "${COPLAND_FLAG_NUMBERS}" ]]; then
     COPLAND_OPT_NUMBERS="$COPLAND_FLAG_NUMBERS"
+  fi
+  if [[ -n "${COPLAND_FLAG_LOG_PAUSE_FS}" ]]; then
+    COPLAND_OPT_LOG_PAUSE_FS="$COPLAND_FLAG_LOG_PAUSE_FS"
   fi
 }
 
@@ -380,7 +391,7 @@ _scene_opt_pick_world_slot() {
 }
 
 prompt_window_options() {
-  local ans ent_hint num_hint
+  local ans ent_hint num_hint pause_hint
   log ""
   log "Optional scene windows (default: off; Enter keeps the value in brackets):"
   ent_hint="$(_scene_opt_yn_hint "$COPLAND_OPT_ENTERPRISE")"
@@ -392,6 +403,13 @@ prompt_window_options() {
   printf '  Include NUMBERS window? %s ' "$num_hint" >/dev/tty
   IFS= read -r ans </dev/tty || ans=""
   COPLAND_OPT_NUMBERS="$(_scene_opt_parse_answer "$ans" "$COPLAND_OPT_NUMBERS")"
+
+  log ""
+  log "LOG sysinfo (live /proc feed; Enter keeps the value in brackets):"
+  pause_hint="$(_scene_opt_yn_hint "$COPLAND_OPT_LOG_PAUSE_FS")"
+  printf '  Pause LOG during fullscreen / heavy focus? %s ' "$pause_hint" >/dev/tty
+  IFS= read -r ans </dev/tty || ans=""
+  COPLAND_OPT_LOG_PAUSE_FS="$(_scene_opt_parse_answer "$ans" "$COPLAND_OPT_LOG_PAUSE_FS")"
 }
 
 prompt_world_clock_options() {
@@ -417,12 +435,12 @@ resolve_scene_options() {
   # Windows: flags and menu are independent of world-clock prompts.
   if window_options_flags_set; then
     apply_window_option_flags
-    log "scene windows (from flags): enterprise=$COPLAND_OPT_ENTERPRISE numbers=$COPLAND_OPT_NUMBERS"
+    log "scene windows (from flags): enterprise=$COPLAND_OPT_ENTERPRISE numbers=$COPLAND_OPT_NUMBERS logPauseFs=$COPLAND_OPT_LOG_PAUSE_FS"
   elif scene_options_can_prompt; then
     prompt_window_options
-    log "scene windows (from menu): enterprise=$COPLAND_OPT_ENTERPRISE numbers=$COPLAND_OPT_NUMBERS"
+    log "scene windows (from menu): enterprise=$COPLAND_OPT_ENTERPRISE numbers=$COPLAND_OPT_NUMBERS logPauseFs=$COPLAND_OPT_LOG_PAUSE_FS"
   else
-    log "scene windows (non-interactive; previous or defaults): enterprise=$COPLAND_OPT_ENTERPRISE numbers=$COPLAND_OPT_NUMBERS"
+    log "scene windows (non-interactive; previous or defaults): enterprise=$COPLAND_OPT_ENTERPRISE numbers=$COPLAND_OPT_NUMBERS logPauseFs=$COPLAND_OPT_LOG_PAUSE_FS"
   fi
 
   if world_clock_flags_set; then
@@ -442,6 +460,7 @@ write_options_js_content() {
 window.COPLAND_SCENE_OPTIONS = {
   enterprise: $(_scene_opt_bool_js "$COPLAND_OPT_ENTERPRISE"),
   numbers: $(_scene_opt_bool_js "$COPLAND_OPT_NUMBERS"),
+  logPauseOnFullscreen: $(_scene_opt_bool_js "$COPLAND_OPT_LOG_PAUSE_FS"),
   worldClocks: [
     { label: $(_scene_opt_js_string "$COPLAND_OPT_WORLD1_LABEL"), timeZone: $(_scene_opt_js_string "$COPLAND_OPT_WORLD1_TZ") },
     { label: $(_scene_opt_js_string "$COPLAND_OPT_WORLD2_LABEL"), timeZone: $(_scene_opt_js_string "$COPLAND_OPT_WORLD2_TZ") }
@@ -454,7 +473,7 @@ save_scene_options_state() {
   local dest
   dest="$(scene_options_state_file)"
   if [[ "${COPLAND_DRY_RUN}" == "1" ]]; then
-    log "dry-run: would write $dest (enterprise=$COPLAND_OPT_ENTERPRISE numbers=$COPLAND_OPT_NUMBERS world=$COPLAND_OPT_WORLD1_TZ+$COPLAND_OPT_WORLD2_TZ)"
+    log "dry-run: would write $dest (enterprise=$COPLAND_OPT_ENTERPRISE numbers=$COPLAND_OPT_NUMBERS logPauseFs=$COPLAND_OPT_LOG_PAUSE_FS world=$COPLAND_OPT_WORLD1_TZ+$COPLAND_OPT_WORLD2_TZ)"
     manifest_add files "$dest"
     return 0
   fi
@@ -463,6 +482,7 @@ save_scene_options_state() {
     printf '# Copland LAIN scene options (written by install.sh)\n'
     printf 'enterprise=%s\n' "$COPLAND_OPT_ENTERPRISE"
     printf 'numbers=%s\n' "$COPLAND_OPT_NUMBERS"
+    printf 'log_pause_fullscreen=%s\n' "$COPLAND_OPT_LOG_PAUSE_FS"
     printf 'world1_label=%s\n' "$COPLAND_OPT_WORLD1_LABEL"
     printf 'world1_tz=%s\n' "$COPLAND_OPT_WORLD1_TZ"
     printf 'world2_label=%s\n' "$COPLAND_OPT_WORLD2_LABEL"
@@ -477,7 +497,7 @@ apply_scene_options_to_wallpaper() {
   dest="$(scene_options_installed_js)"
   dest_dir="$(dirname "$dest")"
   if [[ "${COPLAND_DRY_RUN}" == "1" ]]; then
-    log "dry-run: would write $dest (enterprise=$COPLAND_OPT_ENTERPRISE numbers=$COPLAND_OPT_NUMBERS world=$COPLAND_OPT_WORLD1_TZ+$COPLAND_OPT_WORLD2_TZ)"
+    log "dry-run: would write $dest (enterprise=$COPLAND_OPT_ENTERPRISE numbers=$COPLAND_OPT_NUMBERS logPauseFs=$COPLAND_OPT_LOG_PAUSE_FS world=$COPLAND_OPT_WORLD1_TZ+$COPLAND_OPT_WORLD2_TZ)"
     manifest_add files "$dest"
     return 0
   fi
@@ -493,6 +513,7 @@ record_scene_options_manifest() {
   MANIFEST_OPTIONS=""
   MANIFEST_OPTIONS+="enterprise=${COPLAND_OPT_ENTERPRISE}"$'\n'
   MANIFEST_OPTIONS+="numbers=${COPLAND_OPT_NUMBERS}"$'\n'
+  MANIFEST_OPTIONS+="log_pause_fullscreen=${COPLAND_OPT_LOG_PAUSE_FS}"$'\n'
   MANIFEST_OPTIONS+="world1_label=${COPLAND_OPT_WORLD1_LABEL}"$'\n'
   MANIFEST_OPTIONS+="world1_tz=${COPLAND_OPT_WORLD1_TZ}"$'\n'
   MANIFEST_OPTIONS+="world2_label=${COPLAND_OPT_WORLD2_LABEL}"$'\n'

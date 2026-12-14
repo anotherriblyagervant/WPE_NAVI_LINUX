@@ -32,13 +32,16 @@ Options:
   --without-enterprise   Omit Copland OS Enterprise window (default)
   --with-numbers         Include NUMBERS window in the scene
   --without-numbers      Omit NUMBERS window (default)
+  --log-pause-fullscreen     Pause LOG sysinfo during fullscreen (default)
+  --no-log-pause-fullscreen  Keep LOG polling during fullscreen
   --world1=SPEC          WORLD CLOCK city 1 (preset id or IANA timezone)
   --world2=SPEC          WORLD CLOCK city 2 (preset id or IANA timezone)
   --world1-label=TEXT    Optional display label for city 1
   --world2-label=TEXT    Optional display label for city 2
   -h, --help             Show this help
 
-Optional windows default to off. WORLD CLOCK defaults to Tokyo + NYC.
+Optional windows default to off. LOG pause-on-fullscreen defaults to on.
+WORLD CLOCK defaults to Tokyo + NYC.
 With a TTY and no matching flags, install prompts for windows and (optionally)
 world-clock cities. Window flags and world-clock flags are independent: each
 group skips only its own prompts.
@@ -68,6 +71,8 @@ while [[ $# -gt 0 ]]; do
     --without-enterprise) COPLAND_FLAG_ENTERPRISE=0 ;;
     --with-numbers) COPLAND_FLAG_NUMBERS=1 ;;
     --without-numbers) COPLAND_FLAG_NUMBERS=0 ;;
+    --log-pause-fullscreen) COPLAND_FLAG_LOG_PAUSE_FS=1 ;;
+    --no-log-pause-fullscreen) COPLAND_FLAG_LOG_PAUSE_FS=0 ;;
     --world1=*) COPLAND_FLAG_WORLD1="${1#*=}" ;;
     --world2=*) COPLAND_FLAG_WORLD2="${1#*=}" ;;
     --world1-label=*) COPLAND_FLAG_WORLD1_LABEL="${1#*=}" ;;
@@ -123,6 +128,7 @@ write_manifest
 log ""
 log "Install finished."
 log "Optional windows: Copland OS Enterprise=$COPLAND_OPT_ENTERPRISE  NUMBERS=$COPLAND_OPT_NUMBERS"
+log "LOG pause on fullscreen: $COPLAND_OPT_LOG_PAUSE_FS"
 log "World clocks: $COPLAND_OPT_WORLD1_LABEL ($COPLAND_OPT_WORLD1_TZ) / $COPLAND_OPT_WORLD2_LABEL ($COPLAND_OPT_WORLD2_TZ)"
 print_settings_next_steps
 

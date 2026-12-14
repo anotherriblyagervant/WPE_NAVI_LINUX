@@ -7,33 +7,21 @@
     "July", "August", "September", "October", "November", "December"
   ];
 
-  // Pixels SoT pools (3122339805).
-  const LOG_IDS = [
-    "338213", "287798", "971321", "300110", "756060", "526058", "817287",
-    "490509", "132122", "931222", "845608", "739596", "415818", "249769",
-    "421314", "178397", "938855", "622157", "266072", "373851"
+  // Mock LOG fallback pools (used until QML sysinfo arrives).
+  const LOG_MOCK_KINDS = [
+    "MEM", "CPU", "LOAD", "PROC", "SWAP", "MEM", "CPU", "PROC",
+    "LOAD", "PROC", "MEM", "CPU", "PROC", "SWAP", "LOAD", "PROC",
+    "CPU", "MEM", "PROC", "LOAD"
   ];
-  const LOG_TASKS = [
-    "Service Host: DNS Client",
-    "Application Frame Host",
-    "Service Host: Local Service",
-    "System Interrupts",
-    "Service Host: Local System",
-    "Session Manager",
-    " ",
-    "Make My Day",
-    "Service Host: Event Log",
-    "System Setting Broker",
-    "explorer",
-    "Service Host: DHCP Client",
-    "Service Host: Network Connection Broker",
-    "Runtime Broker",
-    "Service Host: Network Location Awareness",
-    "Service Host: Network Store Interface Service",
-    "SYSTEM",
-    "Service Host: Network Connected Devices",
-    "Not Found",
-    "Service Host: Network List Service"
+  const LOG_MOCK_VALUES = [
+    "12.3/32G", "18%", "0.42", "4.1%", "0.5/8G", "8.1/16G", "3%", "12%",
+    "1.10", "0.8%", "4.2/16G", "55%", "22%", "1.2/8G", "0.05", "9%",
+    "7%", "10.0/32G", "1.5%", "2.30"
+  ];
+  const LOG_MOCK_NAMES = [
+    "", "", "", "firefox", "", "", "", "plasmashell",
+    "", "kwin", "", "", "steam", "", "", "cursor",
+    "", "", "Telegram", ""
   ];
   const NUM_COLS = [
     [98246151, 36287797, 25324785, 93131225, 29545298, 12754167, 54843095, 33058221, 76256912],
@@ -225,24 +213,28 @@
 
   function joinRing(buf, count, next) {
     if (count <= 0) return "";
+    const lines = [];
     if (count < LOG_ROWS) {
-      let s = buf[0];
-      for (let i = 1; i < count; i++) s += "\n" + buf[i];
-      return s;
+      for (let i = 0; i < count; i++) lines.push(buf[i]);
+    } else {
+      for (let i = 0; i < LOG_ROWS; i++) lines.push(buf[(next + i) % LOG_ROWS]);
     }
-    let s = buf[next];
-    for (let i = 1; i < LOG_ROWS; i++) s += "\n" + buf[(next + i) % LOG_ROWS];
-    return s;
+    return lines.join("\n");
   }
 
-  const elLogTime = document.getElementById("logTime");
-  const elLogId = document.getElementById("logId");
-  const elLogTask = document.getElementById("logTask");
-  const logTimes = new Array(LOG_ROWS);
-  const logIds = new Array(LOG_ROWS);
-  const logTasks = new Array(LOG_ROWS);
+  const elLogKind = document.getElementById("logKind");
+  const elLogValue = document.getElementById("logValue");
+  const elLogName = document.getElementById("logName");
+  const logKinds = new Array(LOG_ROWS);
+  const logValues = new Array(LOG_ROWS);
+  const logNames = new Array(LOG_ROWS);
   let logCount = 0;
   let logNext = 0;
+  let logLive = false;
+  let logPaused = false;
+  let logLastLiveAt = 0;
+  let logLastPaintKey = "";
+  const LOG_LIVE_STALE_MS = 8000;
 
   const numbersEnabled = sceneOpts.numbers;
   const elNums = numbersEnabled
@@ -453,20 +445,129 @@
     }
   }
 
-  function updateLog(now) {
-    const stamp =
-      pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds());
+  function paintLogColumns() {
+    setPreLines(elLogKind, joinRing(logKinds, logCount, logNext));
+    setPreLines(elLogValue, joinRing(logValues, logCount, logNext));
+    setPreLines(elLogName, joinRing(logNames, logCount, logNext));
+  }
 
-    logTimes[logNext] = stamp;
-    logIds[logNext] = pick(LOG_IDS);
-    logTasks[logNext] = pick(LOG_TASKS);
+  function pushLogRow(kind, value, name) {
+    logKinds[logNext] = kind;
+    logValues[logNext] = value;
+    logNames[logNext] = name;
     logNext = (logNext + 1) % LOG_ROWS;
     if (logCount < LOG_ROWS) logCount += 1;
-
-    setPreLines(elLogTime, joinRing(logTimes, logCount, logNext));
-    setPreLines(elLogId, joinRing(logIds, logCount, logNext));
-    setPreLines(elLogTask, joinRing(logTasks, logCount, logNext));
   }
+
+  /** Replace the visible LOG with a fixed snapshot (stable status board). */
+  function replaceLogRows(rows) {
+    const n = Math.min(rows.length, LOG_ROWS);
+    const kinds = [];
+    const values = [];
+    const names = [];
+    for (let i = 0; i < n; i++) {
+      const kind = rows[i].kind;
+      const value = rows[i].value;
+      const name = rows[i].name;
+      logKinds[i] = kind;
+      logValues[i] = value;
+      logNames[i] = name;
+      kinds.push(kind);
+      values.push(value);
+      names.push(name);
+    }
+    logCount = n;
+    logNext = 0;
+    const key = kinds.join("\0") + "\n" + values.join("\0") + "\n" + names.join("\0");
+    if (key === logLastPaintKey)
+      return;
+    logLastPaintKey = key;
+    setPreLines(elLogKind, kinds.join("\n"));
+    setPreLines(elLogValue, values.join("\n"));
+    setPreLines(elLogName, names.join("\n"));
+  }
+
+  function updateLogMock() {
+    // If live feed went silent, fall back to mock so LOG stays alive.
+    if (logLive && !logPaused && logLastLiveAt > 0
+        && Date.now() - logLastLiveAt > LOG_LIVE_STALE_MS) {
+      logLive = false;
+      logLastPaintKey = "";
+    }
+    if (logLive || logPaused) return;
+    pushLogRow(pick(LOG_MOCK_KINDS), pick(LOG_MOCK_VALUES), pick(LOG_MOCK_NAMES));
+    paintLogColumns();
+  }
+
+  function fmtG(n) {
+    const x = Number(n);
+    if (!isFinite(x)) return "0.0";
+    return x.toFixed(1);
+  }
+
+  function fmtPct(n) {
+    const x = Number(n);
+    if (!isFinite(x)) return "0%";
+    return (Math.round(x * 10) / 10) + "%";
+  }
+
+  function applySysinfo(payload) {
+    if (!payload || typeof payload !== "object") return;
+    if (payload.paused) {
+      logLive = true;
+      logPaused = true;
+      logLastLiveAt = Date.now();
+      return;
+    }
+    logLive = true;
+    logPaused = false;
+    logLastLiveAt = Date.now();
+
+    const rows = [];
+    rows.push({
+      kind: "MEM",
+      value: fmtG(payload.memUsedG) + "/" + fmtG(payload.memTotalG) + "G",
+      name: ""
+    });
+    rows.push({
+      kind: "SWAP",
+      value: fmtG(payload.swapUsedG) + "/" + fmtG(payload.swapTotalG) + "G",
+      name: ""
+    });
+    const load = Number(payload.load1);
+    rows.push({
+      kind: "LOAD",
+      value: isFinite(load) ? load.toFixed(2) : "0.00",
+      name: ""
+    });
+    rows.push({
+      kind: "CPU",
+      value: fmtPct(payload.cpuPct),
+      name: ""
+    });
+
+    const procs = Array.isArray(payload.procs) ? payload.procs : [];
+    for (let i = 0; i < procs.length; i++) {
+      const p = procs[i] || {};
+      const name = typeof p.name === "string" ? p.name : "?";
+      const pid = p.pid != null ? String(p.pid) : "";
+      rows.push({
+        kind: "PROC",
+        value: fmtPct(p.cpu),
+        name: name + (pid ? " #" + pid : "")
+      });
+    }
+
+    replaceLogRows(rows);
+  }
+
+  window.__coplandSetSysinfo = function (state) {
+    try {
+      applySysinfo(state);
+    } catch (err) {
+      /* keep last LOG paint */
+    }
+  };
 
   function updateNumbers() {
     if (!numbersEnabled) return;
@@ -519,7 +620,7 @@
       /* keep wallpaper visible */
     }
     try {
-      updateLog(now);
+      updateLogMock();
     } catch (err) {
       /* keep wallpaper visible */
     }

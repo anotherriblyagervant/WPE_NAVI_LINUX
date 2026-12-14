@@ -10,6 +10,8 @@ By default, **Copland OS Enterprise** and **NUMBERS** are off; **WORLD CLOCK** s
 
 **AUDIO** shows MPRIS now-playing (title, artist, album art) when a player is Playing/Paused, with lookalike spectrum bars while Playing. With nothing playing it shows “No audio playing.” Bars are visual (not a desktop FFT).
 
+**LOG** shows live sysinfo from `/proc` (memory, swap, load, CPU, top processes) in KIND / VALUE / NAME columns. Polling pauses by default during fullscreen / heavy focus (`--no-log-pause-fullscreen` to keep updating).
+
 ## Works on
 
 - **Bazzite** (Kinoite-style) + **KDE Plasma 6** on **Wayland**
@@ -21,9 +23,9 @@ By default, **Copland OS Enterprise** and **NUMBERS** are off; **WORLD CLOCK** s
 
 | Piece | Version | What you get |
 |---|---|---|
-| Wallpaper | **2.0** | Copland layout, LAIN art/fonts, live clock + calendar, configurable world clocks (default Tokyo / NYC), **AUDIO** MPRIS now-playing + tinted/pixelated album art + lookalike bars, fake LOG / WORDS. Optional **Copland OS Enterprise** and **NUMBERS** (default off). Authored at **1920×1080**, **letterboxes** per screen (no crop). Does not tear down the view after a game. |
+| Wallpaper | **2.1** | Copland layout, LAIN art/fonts, live clock + calendar, configurable world clocks (default Tokyo / NYC), **AUDIO** MPRIS now-playing + tinted/pixelated album art + lookalike bars, **LOG** live `/proc` sysinfo + top processes (pauses on fullscreen by default) / WORDS. Optional **Copland OS Enterprise** and **NUMBERS** (default off). Authored at **1920×1080**, **letterboxes** per screen (no crop). Does not tear down the view after a game. |
 | Chrome | **1.2** | Color scheme, Plasma style, Aurorae decorations (hardcoded scene fills; inactive stays dark), Pixeltype / Free Pixel fonts |
-| Installer | **2.0** | `./install.sh` / `./uninstall.sh` — optional windows + world-clock menu/flags, ensure tools when missing, register into System Settings (**no auto-apply**), plasmashell Qt WebEngine software mode, remove only Copland files on uninstall |
+| Installer | **2.1** | `./install.sh` / `./uninstall.sh` — optional windows + world-clock + LOG-pause menu/flags, ensure tools when missing, register into System Settings (**no auto-apply**), plasmashell Qt WebEngine software mode, remove only Copland files on uninstall |
 
 ## Quick start (someone else on Bazzite)
 
@@ -38,7 +40,7 @@ Do this on the **Plasma host** as the user whose desktop you want themed. Use a 
    ```bash
    ./install.sh
    ```
-   On a TTY, install asks about **Copland OS Enterprise**, **NUMBERS**, and optionally **WORLD CLOCK** cities (defaults: off / off / Tokyo+NYC; re-runs show previous answers). Optional: `./install.sh --dry-run` first. If tools are already present: `./install.sh --skip-tools`.
+   On a TTY, install asks about **Copland OS Enterprise**, **NUMBERS**, **LOG pause on fullscreen** (default on), and optionally **WORLD CLOCK** cities (defaults: off / off / on / Tokyo+NYC; re-runs show previous answers). Optional: `./install.sh --dry-run` first. If tools are already present: `./install.sh --skip-tools`.
 3. **Reboot** if the script layered anything with `rpm-ostree` (it will say so). Qt WebEngine is only usable in the new deployment after reboot.
 4. **Pick the look in System Settings** (install does not switch themes for you):
    1. Wallpaper → **Copland LAIN Scene** (repeat per screen if needed)
@@ -119,10 +121,12 @@ After CSS/JS-only wallpaper tweaks or a change to optional windows, reselect the
 | Symptom | What to try |
 |---|---|
 | Blank / fallback wallpaper, or “QtWebEngine” errors | Install exit was `2`, or you haven’t rebooted after `rpm-ostree` layered `qt6-qtwebengine`. Confirm the QML module exists, reboot, reselect **Copland LAIN Scene**. |
-| Scene goes black after a game | plasmashell Qt WebEngine was using Vulkan and then failed `CreateSharedImage`. Installer forces software rendering for plasmashell only. Run `./install.sh --skip-tools`, then `systemctl --user restart plasma-plasmashell.service` on the host. You want `view created rev=2.0` and no new `CreateSharedImage failed` lines. |
+| Scene goes black after a game | plasmashell Qt WebEngine was using Vulkan and then failed `CreateSharedImage`. Installer forces software rendering for plasmashell only. Run `./install.sh --skip-tools`, then `systemctl --user restart plasma-plasmashell.service` on the host. You want `view created rev=2.1` and no new `CreateSharedImage failed` lines. |
 | Optional windows / world clocks look stale after changing options | Re-run install with the new choice, then reselect the wallpaper or `systemctl --user restart plasma-plasmashell.service`. |
-| AUDIO stuck on “No audio playing.” while music plays | Player must expose **MPRIS** (Spotify, Firefox, many players do). Check `busctl --user list \| grep mpris`. Reselect the wallpaper or restart plasmashell after upgrading to **2.0**. Album art needs a working `mpris:artUrl` (missing art shows a placeholder tile). |
-| AUDIO bars don’t match “real” spectrum | Expected in 2.0 — bars are a visual lookalike while Playing. True desktop FFT is not shipped yet. |
+| AUDIO stuck on “No audio playing.” while music plays | Player must expose **MPRIS** (Spotify, Firefox, many players do). Check `busctl --user list \| grep mpris`. Reselect the wallpaper or restart plasmashell after upgrading. Album art needs a working `mpris:artUrl` (missing art shows a placeholder tile). |
+| AUDIO bars don’t match “real” spectrum | Expected — bars are a visual lookalike while Playing. True desktop FFT is not shipped yet. |
+| LOG looks frozen during a game / fullscreen app | Expected when pause-on-fullscreen is on (default). Last rows stay visible; polling resumes after leaving fullscreen. Disable with `./install.sh --no-log-pause-fullscreen` (or answer No in the menu). |
+| LOG still shows mock KIND/VALUE rows | Bridge failed or wallpaper not reselected after upgrade. Reselect **Copland LAIN Scene** or restart plasmashell; confirm `sysinfo-snapshot.sh` is in the installed package. |
 | GIFs/clocks freeze during a game or heavy load | Expected while the GPU is saturated. Software rendering avoids a permanent black desktop; smooth animation *during* the game is not guaranteed. |
 | Wallpaper goes black overnight / after sleep | If the render process dies, the wallpaper reloads it. There is no Debug mode. After install, restart Plasma or the new WebEngine flags are not applied: `systemctl --user restart plasma-plasmashell.service` in a **host** Konsole. Then `journalctl --user -u plasma-plasmashell.service -b \| grep -i "Copland scene"`. |
 | Script won’t layer packages / asks you to run `sudo` | User not in `wheel`, or no active local graphical session. Run the printed `rpm-ostree` command, reboot, then `./install.sh --skip-tools`. |
@@ -157,6 +161,7 @@ Do not hand-edit `packages/aurorae/themes/org.lainavi.copland/*.svg`. Change pal
 - [x] Optional Copland OS Enterprise and NUMBERS windows (installer menu + flags; default off)
 - [x] Configurable WORLD CLOCK cities (presets + custom IANA; default Tokyo / NYC)
 - [x] AUDIO MPRIS now-playing (title / artist / art) + lookalike bars while Playing
+- [x] LOG live `/proc` sysinfo + top processes (KIND/VALUE/NAME; pause on fullscreen default on)
 - [ ] Interactive modules (apps/widgets) visually integrated into the Copland scene
 - [ ] Installer static vs interactive modes / per-module toggles
 - [ ] Module docs, graceful failure, secrets kept out of Git

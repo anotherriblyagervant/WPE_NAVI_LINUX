@@ -9,6 +9,7 @@ import QtWebEngine
  * tearing the view down after a game is what turned a freeze into a black desktop.
  *
  * MPRIS now-playing is pushed into the page via MprisBridge → __coplandSetMedia.
+ * Sysinfo LOG feed via SysinfoBridge → __coplandSetSysinfo.
  */
 Item {
     id: root
@@ -17,7 +18,7 @@ Item {
     signal recreateRequested(string reason)
     signal healthy()
 
-    readonly property string sceneRev: "2.0"
+    readonly property string sceneRev: "2.1"
     readonly property url sceneUrl: Qt.resolvedUrl("scene/index.html") + "?v=" + root.sceneRev
 
     readonly property int heartbeatIntervalMs: 20000
@@ -100,6 +101,10 @@ Item {
         }
 
         onRecommendedStateChanged: {
+            // Keep the view alive (games used to black the desktop), but pause
+            // sysinfo polling when Qt recommends Frozen (typical under fullscreen).
+            sysinfoBridge.externalPaused =
+                recommendedState !== WebEngineView.LifecycleState.Active
             if (recommendedState === WebEngineView.LifecycleState.Active)
                 root.ensureActiveLifecycle()
         }
@@ -115,8 +120,10 @@ Item {
                 root.probeWaiting = false
                 root.ensureActiveLifecycle()
                 root.healthy()
-                // pageReady is bound into MprisBridge; force a re-push after reload.
+                // pageReady is bound into bridges; force a re-push after reload.
                 mprisBridge.flush()
+                sysinfoBridge.syncPauseOptionFromPage()
+                sysinfoBridge.flush()
                 console.warn("Copland scene loaded")
                 return
             }
@@ -138,6 +145,13 @@ Item {
         id: mprisBridge
         webView: web
         pageReady: root.pageReady
+    }
+
+    SysinfoBridge {
+        id: sysinfoBridge
+        webView: web
+        pageReady: root.pageReady
+        externalPaused: web.recommendedState !== WebEngineView.LifecycleState.Active
     }
 
     Timer {
